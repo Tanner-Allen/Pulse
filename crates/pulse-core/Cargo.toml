@@ -1,0 +1,24 @@
+[package]
+name = "pulse-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+rusqlite = { version = "0.39", features = ["bundled", "functions"] }
+reqwest = { version = "0.12", default-features = false, features = [
+  "blocking",
+  "rustls-tls",
+  "gzip",
+  "json",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = "0.4"
+thiserror = "2"
+rodio = { version = "0.22.2", default-features = false, features = ["symphonia-mp3", "symphonia-aac", "playback", "wav_output"] }
+# Local files add flac/wav/ogg-vorbis and tag reading (id3v2 for MP3, vorbis
+# comments ride the ogg/flac readers); the stream side still only needs mp3+aac.
+symphonia = { version = "0.6", default-features = false, features = [
+    "aac", "mp3", "isomp4", "flac", "pcm", "wav", "ogg", "vorbis", "id3v2",
+] }

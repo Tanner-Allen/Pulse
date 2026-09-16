@@ -1,0 +1,2900 @@
+/* Pulse — Spotify's shell AND, as of 2026-08-16, Spotify's colour too, by
+   direct request ("make the color scheme more like spotify"). See
+   docs/DESIGN.md 2b for the decision this reverses and why reversing it here
+   is not a silent re-litigation: he asked, in this session, for exactly this.
+   Layout patterns are still Pulse's own info architecture, not a copy. */
+
+:root {
+  --field: #0a0a0a; /* the gap between panels, near-black like Spotify's canvas */
+  --panel: #121212; /* the panels themselves -- Spotify's own base surface value */
+  --raised: #242424; /* hover, selected */
+  --raised-2: #2f2f2f;
+  --ink: #e8ecf0;
+
+  /* Measured against every surface in this file, re-measured after the
+     2026-08-16 Spotify-palette pass (field/panel/raised all changed).
+     --ink-2 8.18-8.75:1, --ink-3 4.60-4.96:1: both still clear 4.5:1 on
+     every surface. --ink-4 is 2.92-2.99:1 and stays the non-text tier --
+     borders, hairlines, decoration -- where the bar is 3:1. Text uses
+     --ink-3; see the 2026-08-15 note in the git history for why raising
+     --ink-4 itself is not the fix (it would collapse into --ink-3). */
+  --ink-2: rgb(232 236 240 / 0.72);
+  --ink-3: rgb(232 236 240 / 0.52);
+  --ink-4: rgb(232 236 240 / 0.36); /* never text */
+  --line: rgb(232 236 240 / 0.08);
+  --line-2: rgb(232 236 240 / 0.16);
+
+  /* ACCENT MEANS LIVE. Nothing decorative may use it.
+     Spotify's own green (2026-08-16, his explicit choice over the
+     neutrals-only option). Re-verified as text, not assumed: 9.76:1 on
+     --panel and 8.09:1 on --raised, both far past the 4.5:1 body-text bar
+     that --ink-4 above failed at 3.0:1 -- a saturated accent at full
+     lightness clears the bar that a desaturated grey could not. */
+  --accent: #1ed760;
+  --signal: #c87a72;
+
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 8px;
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --fast: 90ms;
+  --base: 180ms;
+
+  --gap: 8px;
+  --player-h: 84px;
+  --nav-w: 236px;
+  --np-w: 300px;
+
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--field);
+  color: var(--ink);
+  font-family: "Inter Variable", Inter, system-ui, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+.mono {
+  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
+  font-size: 0.92em;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+::selection {
+  background: rgb(106 168 220 / 0.22);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(232 236 240 / 0.14);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(232 236 240 / 0.26);
+  background-clip: content-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---- shell: floating rounded panels over a dark field ---------------- */
+
+.app {
+  display: grid;
+  grid-template-columns: var(--nav-w) 1fr var(--np-w);
+  grid-template-rows: auto 1fr var(--player-h);
+  grid-template-areas:
+    "nav content np"
+    "library content np"
+    "player player player";
+  gap: var(--gap);
+  padding: var(--gap) var(--gap) 0;
+  height: 100%;
+}
+
+.app[data-panel="false"] {
+  grid-template-columns: var(--nav-w) 1fr;
+  grid-template-areas:
+    "nav content"
+    "library content"
+    "player player";
+}
+
+/* Music has no second-level navigation to put here — its tabs live in the
+   content header — so the panel becomes one tall nav rather than a labelled
+   empty box with a paragraph in it explaining the section. */
+.app[data-library="false"] {
+  grid-template-areas:
+    "nav content np"
+    "nav content np"
+    "player player player";
+}
+
+.app[data-library="false"][data-panel="false"] {
+  grid-template-areas:
+    "nav content"
+    "nav content"
+    "player player";
+}
+
+.nav-panel {
+  grid-area: nav;
+  background: var(--panel);
+  border-radius: var(--r-lg);
+  padding: 8px;
+}
+
+.library-panel {
+  grid-area: library;
+  background: var(--panel);
+  border-radius: var(--r-lg);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.content {
+  grid-area: content;
+  background: var(--panel);
+  border-radius: var(--r-lg);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  /* The containing block for .busy-line — without it the sweep positions
+     against the viewport and draws across the top of the whole window. */
+  position: relative;
+}
+
+.np-panel {
+  grid-area: np;
+  background: var(--panel);
+  border-radius: var(--r-lg);
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.player {
+  grid-area: player;
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(320px, 2fr) minmax(180px, 1fr);
+  align-items: center;
+  gap: 16px;
+  padding: 0 8px;
+}
+
+/* ---- left column ----------------------------------------------------- */
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--r-md);
+  color: var(--ink-3);
+  font-weight: 500;
+  transition: color var(--fast) linear, background var(--fast) linear;
+}
+
+.nav-item:hover {
+  color: var(--ink);
+}
+
+.nav-item[aria-current="true"] {
+  color: var(--ink);
+  background: var(--raised);
+}
+
+/* The current-place marker moves with the same curve as the page it labels,
+   so nav and content read as one gesture rather than two events. */
+.nav-item {
+  transition:
+    color var(--fast) linear,
+    background var(--base) var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-item {
+    transition: color var(--fast) linear;
+  }
+}
+
+.library-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px 10px;
+  color: var(--ink-3);
+  font-weight: 600;
+  flex: none;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 2px 12px 10px;
+  flex: none;
+}
+
+.chip {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--ink-2);
+  font-size: 12px;
+  transition: background var(--fast) linear, color var(--fast) linear;
+}
+
+.chip:hover {
+  background: var(--raised-2);
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--ink);
+  color: #0d1117;
+  font-weight: 500;
+}
+
+.lib-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.lib-sub {
+  font-size: 11px;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The glyph is texture on the tile, not a signal — low contrast on purpose so
+   a column of them stays scannable and never competes with the station names
+   beside it. */
+.tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  /* Opaque colour + opacity on the wrapper, never a translucent stroke
+     colour. A semi-transparent `currentColor` is painted per stroke, so every
+     place two strokes cross composites twice and reads as a darker seam —
+     the glyphs looked layered rather than drawn. Opacity on the element
+     flattens the whole glyph first, then fades it once. */
+  color: #fff;
+  opacity: 0.62;
+}
+
+.library-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 8px 8px;
+}
+
+.lib-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: var(--r-md);
+  text-align: left;
+  color: var(--ink-2);
+  transition: background var(--fast) linear, color var(--fast) linear;
+}
+
+.lib-row:hover {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.lib-row[aria-current="true"] {
+  background: var(--raised);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.lib-row.child {
+  padding-left: 20px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.lib-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-count {
+  flex: none;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+.library-foot {
+  flex: none;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+/* ---- content top bar -------------------------------------------------- */
+
+/* The bar is transparent over the hero wash and only gains a surface once the
+   page scrolls under it — the same trick Spotify uses to keep the header from
+   cutting the artwork colour in half. */
+.topbar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  flex: none;
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  transition:
+    background var(--base) var(--ease),
+    border-color var(--base) var(--ease);
+}
+
+.topbar[data-scrolled="true"] {
+  background: var(--panel);
+  border-bottom-color: var(--line);
+}
+
+.topbar-nav {
+  display: flex;
+  gap: 6px;
+  flex: none;
+}
+
+.round-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.42);
+  color: var(--ink-2);
+  transition: color var(--fast) linear, background var(--fast) linear;
+}
+
+.round-btn:hover:not(:disabled) {
+  color: var(--ink);
+  background: rgb(0 0 0 / 0.6);
+}
+
+.round-btn:disabled {
+  color: rgb(232 236 240 / 0.22);
+  cursor: not-allowed;
+}
+
+/* The page title takes over the bar once the hero is gone. */
+.topbar-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+  transition:
+    opacity var(--base) var(--ease),
+    transform var(--base) var(--ease);
+}
+
+.topbar-title[data-show="true"] {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+.topbar-title > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.play-small {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #0d1117;
+  padding-left: 2px;
+  flex: none;
+  transition: transform var(--fast) var(--ease);
+}
+
+.play-small:hover {
+  transform: scale(1.06);
+}
+
+.search[data-dim="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  flex: none;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  max-width: 420px;
+  margin-left: auto;
+  height: 38px;
+  transition: opacity var(--base) var(--ease);
+  padding: 0 12px;
+  background: var(--field);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--ink-3);
+  transition: border-color var(--fast) linear;
+}
+
+.search:focus-within {
+  border-color: var(--line-2);
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  background: none;
+  border: none;
+  outline: none;
+  color: var(--ink);
+  font: inherit;
+}
+
+.search input::placeholder {
+  color: var(--ink-3);
+}
+
+.kbd {
+  flex: none;
+  font-size: 11px;
+  color: var(--ink-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-sm);
+  padding: 0 5px;
+}
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-md);
+  color: var(--ink-3);
+  flex: none;
+  transition: color var(--fast) linear, background var(--fast) linear;
+}
+
+.icon-btn:hover {
+  color: var(--ink);
+  background: var(--raised);
+}
+
+.icon-btn[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.scroll {
+  position: relative;
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  /* The top bar floats over the wash rather than sitting above it. */
+  margin-top: -62px;
+  padding-top: 62px;
+}
+
+/* Colour taken from the page's own cover art. */
+.wash {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 340px;
+  pointer-events: none;
+  transition: background var(--base) var(--ease);
+}
+
+/* Everything that draws on top of the wash. Leaving the error bar out of this
+   list hid failures behind the gradient, which is the worst thing a wash can
+   do — the page looked merely empty instead of broken. */
+.hero,
+.hero-actions,
+.shelf,
+.tracks,
+.empty,
+.error-bar {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- hero ------------------------------------------------------------- */
+
+.hero {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  padding: 28px 24px 24px;
+}
+
+.home-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 24px 24px 16px;
+  position: relative;
+  z-index: 1;
+}
+
+.hero-art {
+  flex: none;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.45);
+  border-radius: var(--r-md);
+  line-height: 0;
+}
+
+.hero-text {
+  min-width: 0;
+}
+
+.hero-kind {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* Size is set inline and scales down with length rather than wrapping, which
+   is how Spotify keeps a long playlist name on one line. */
+.hero-title {
+  margin: 6px 0 10px;
+  line-height: 1.04;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hero-meta {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* Who has been heard on the station, and how thin the evidence still is.
+   Stated plainly: a portrait built from two songs must not read like one
+   built from two hundred. */
+.np-artists {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+
+.np-basis {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+/* ---- command palette --------------------------------------------------- */
+
+.palette-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  justify-content: center;
+  /* Not centred: a dialog that grows downward from a fixed point does not
+     shift under the cursor as the list filters. */
+  padding-top: 14vh;
+  background: rgb(0 0 0 / 0.5);
+}
+
+.palette {
+  width: min(560px, calc(100vw - 32px));
+  max-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.55);
+  overflow: hidden;
+}
+
+.palette-input {
+  flex: none;
+  padding: 14px 16px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.palette-input::placeholder {
+  color: var(--ink-3);
+}
+
+.palette-list {
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.palette-group {
+  padding: 10px 10px 4px;
+  color: var(--ink-3);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.palette-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--r-md);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+/* Selection follows the keyboard, so it is drawn on a data attribute rather
+   than :hover — the mouse sets the same state instead of competing with it. */
+.palette-row[data-active="true"] {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.palette-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-hint {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.palette-empty {
+  padding: 20px 12px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* The graph route from the listener's own taste to the genre on screen. */
+.route {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0 0 16px;
+}
+
+/* Every text colour here is one step brighter than it first looked right at:
+   --ink-4 measures 3.01:1 on --panel and fails the 4.5:1 body-text bar.
+   --ink-3 is 4.86:1, --ink-2 is 8.18:1. --ink-4 survives only on the arrow
+   and the bar fill, which are non-text graphics needing 3:1. */
+.route-label {
+  color: var(--ink-3);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.route ol {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+}
+
+.route li {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.route-arrow {
+  color: var(--ink-4);
+  font-size: 11px;
+}
+
+.route-step {
+  color: var(--ink-2);
+  font-size: 12px;
+  padding: 2px 4px;
+  border-radius: var(--r-sm);
+  transition: color var(--fast) var(--ease);
+}
+
+.route-step:hover {
+  color: var(--ink);
+}
+
+/* A connector with nothing to show. Dimmed and inert rather than removed:
+   deleting it would draw a path the graph does not actually contain. */
+.route-step.is-empty {
+  color: var(--ink-3);
+  cursor: default;
+}
+
+/* The destination is where they already are, so it reads as position, not
+   as one more place to go. */
+.route-step[aria-current="true"] {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+/* The artist's sound, as the genre weights the ranking actually used. Bars
+   are proportion, not decoration: they are the argument for the list below. */
+.vector {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) 1fr auto;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 12px;
+  max-width: 420px;
+  list-style: none;
+}
+
+.vector li {
+  display: contents;
+}
+
+.vector-genre {
+  color: var(--ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vector-bar {
+  height: 4px;
+  border-radius: var(--r-sm);
+  background: var(--line);
+  overflow: hidden;
+}
+
+.vector-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  /* Not the accent: that means live. This is evidence, so it is ink.
+     --ink-4 measured 2.50:1 against its own track, under the 3:1 bar for a
+     graphical element — the bar carrying the argument was the faintest thing
+     in the panel. --ink-2 measures 7.10:1 and reads as a measurement. */
+  background: var(--ink-2);
+}
+
+.vector-num {
+  color: var(--ink-3);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* The three-column form needs the width of the hero. Dropped into the 300px
+   now-playing panel it squeezed the bar to 16px, where a 46% fill and a 9%
+   fill are 7px and 1px and the bar measures nothing. Stack instead: name and
+   share on one line, the bar full width beneath.
+
+   Each row is its OWN grid, and that is the whole fix. The first attempt kept
+   `li { display: contents }` from the wide form and reordered with `order`,
+   which lays every child out against the *parent* grid: all six genre names
+   packed first, then all six numbers, then all six bars — the misaligned mess
+   the screenshot showed. A row can only be a row if it is its own container. */
+.vector.compact {
+  display: block;
+  max-width: none;
+}
+
+.vector.compact li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+
+.vector.compact .vector-genre {
+  white-space: normal;
+}
+
+.vector.compact .vector-bar {
+  grid-column: 1 / -1;
+}
+
+/* ---- the playlist, SoundCloud's shape ------------------------------- */
+
+/* A running order, not a spreadsheet: numbered rows of covers, artist and
+   title on one line, length on the right. The old table had a header row
+   labelling columns nobody sorts, which is a lot of chrome for four fields. */
+.tracks-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 24px 24px;
+}
+
+.track-row {
+  display: grid;
+  grid-template-columns: 28px 40px minmax(0, 1fr) auto 28px;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 8px;
+  border-radius: var(--r-md);
+  transition: background var(--fast) linear;
+}
+
+.track-row:hover,
+.track-row:focus-within {
+  background: var(--raised);
+}
+
+.row-index {
+  color: var(--ink-3);
+  font-size: 12px;
+  text-align: right;
+}
+
+.row-art {
+  display: block;
+  position: relative;
+  flex: none;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  line-height: 0;
+}
+
+.row-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.row-play {
+  position: relative;
+  display: block;
+  line-height: 0;
+}
+
+/* The play affordance rides ON the cover, the way it does on the cards --
+   revealed by hover or keyboard, never a permanently lit control. */
+.row-play-mark {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.55);
+  color: var(--ink);
+  opacity: 0;
+  border-radius: var(--r-sm);
+  transition: opacity var(--fast) linear;
+}
+
+.track-row:hover .row-play-mark,
+.row-play:focus-visible .row-play-mark {
+  opacity: 1;
+}
+
+.row-text {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  text-align: left;
+  font-size: 13px;
+}
+
+.row-artist {
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+  max-width: 40%;
+}
+
+.row-dot {
+  color: var(--ink-4);
+  flex: none;
+}
+
+.row-title {
+  color: var(--ink);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row-text:hover .row-title {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.row-len {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* The playing row carries the accent, which still means exactly one thing. */
+.track-row[data-playing="true"] .row-title,
+.track-row[data-playing="true"] .row-index {
+  color: var(--accent);
+}
+
+/* ---- one song's facts ------------------------------------------------ */
+
+.song-panel {
+  margin: 0 24px 16px;
+  padding: 16px;
+  background: var(--raised);
+  border-radius: var(--r-lg);
+}
+
+.song-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.song-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.song-artist-link {
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: 13px;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 2px;
+  transition: text-decoration-color var(--fast) linear, color var(--fast) linear;
+}
+
+.song-artist-link:hover,
+.song-artist-link:focus-visible {
+  color: var(--ink);
+  text-decoration-color: currentColor;
+}
+
+.song-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px 24px;
+  margin: 16px 0 0;
+}
+
+.song-facts dt {
+  color: var(--ink-3);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.song-facts dd {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+
+.song-sound {
+  margin-top: 16px;
+}
+
+.song-sound h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.song-note {
+  margin: 12px 0 0;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* Provenance, deliberately quiet but always present: a panel of facts that
+   will not say who said them is asking to be trusted rather than checked. */
+.song-source {
+  margin: 16px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 24px 16px;
+}
+
+/* Spotify's genre wall. Colour carries identity here because a genre has no
+   artwork — and this is the only surface where that is true. */
+.browse-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 16px;
+}
+
+.browse-card {
+  position: relative;
+  /* Spotify's genre cards are close to square and lead with the name. */
+  aspect-ratio: 5 / 3;
+  min-height: 108px;
+  /* Right padding keeps the name clear of the tilted glyph. */
+  padding: 14px 66px 14px 16px;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  text-align: left;
+  color: var(--ink);
+  transition: transform var(--base) var(--ease);
+}
+
+.browse-card:hover {
+  transform: translateY(-2px);
+}
+
+.browse-name {
+  display: block;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.browse-count {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 500;
+  color: rgb(255 255 255 / 0.66);
+}
+
+/* Spotify tilts a cover into the corner of a genre card; the glyph does the
+   same job here and says which family the genre belongs to. */
+/* Same reason as .tile: opaque ink, faded as one group, so crossing strokes
+   do not double up into darker seams. */
+.browse-glyph {
+  position: absolute;
+  right: -10px;
+  bottom: -12px;
+  color: #000;
+  opacity: 0.26;
+  transform: rotate(24deg);
+  line-height: 0;
+}
+
+.play-big {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #0d1117;
+  padding-left: 2px;
+  transition: transform var(--fast) var(--ease), filter var(--fast) linear;
+}
+
+.play-big:hover:not(:disabled) {
+  transform: scale(1.05);
+  filter: brightness(1.08);
+}
+
+.play-big:disabled {
+  background: var(--raised-2);
+  color: var(--ink-4);
+  cursor: not-allowed;
+}
+
+.ghost-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--ink-2);
+  transition: color var(--fast) linear, border-color var(--fast) linear;
+}
+
+.ghost-btn:hover {
+  color: var(--ink);
+  border-color: var(--ink-4);
+}
+
+/* ---- shelves ---------------------------------------------------------- */
+
+.shelf {
+  padding: 8px 24px 24px;
+}
+
+.shelf-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.shelf-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.show-all {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  transition: color var(--fast) linear;
+}
+
+.show-all:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+/* Exactly the number of whole cards that fit, set by useFitCount. No
+   horizontal scroll: the row is a preview of the shelf, not a container for
+   it, and a card sliced by the viewport edge was the loudest thing on the
+   page. */
+.shelf-row {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
+  gap: 8px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border-radius: var(--r-lg);
+  background: transparent;
+  text-align: left;
+  min-width: 0;
+  transition: background var(--base) var(--ease);
+}
+
+.card:hover {
+  background: var(--raised);
+}
+
+.card-art {
+  position: relative;
+  line-height: 0;
+  margin-bottom: 8px;
+  width: 100%;
+}
+
+/* The art is the card's width, whatever that turns out to be. A fixed 132px
+   box inside a card that now flexes to ~200px left a band of dead panel. */
+.card-art .art {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+
+.card-art .art-fallback {
+  display: grid;
+  place-items: center;
+  font-size: clamp(28px, 4.4vw, 52px);
+}
+
+.card-play {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #0d1117;
+  padding-left: 2px;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity var(--base) var(--ease),
+    transform var(--base) var(--ease);
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.5);
+}
+
+.card:hover .card-play,
+.card[data-playing="true"] .card-play {
+  opacity: 1;
+  transform: none;
+}
+
+.card-name {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card[data-playing="true"] .card-name {
+  color: var(--accent);
+}
+
+/* Two lines, reserved whether or not they are used, so every card in a row
+   ends at the same baseline. One line ellipsised "Stoner Rock, Psychede..."
+   and lost the second genre that made the recommendation make sense. */
+.card-sub {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink-3);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* The novelty a recommendation brings. Quieter than the reason above it:
+   metadata corroborating the card, never competing with the name. */
+.card-note {
+  font-size: 10px;
+  letter-spacing: 0.01em;
+  color: var(--ink-3);
+  opacity: 0.72;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- for you: the sliders --------------------------------------------- */
+
+.shelf-empty {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-3);
+}
+
+.tune {
+  position: relative;
+}
+
+/* The bare label is a 13px-tall target. Padding it out to 28px costs nothing
+   visually and makes it something you can actually hit. */
+.tune > .show-all {
+  padding: 8px 10px;
+  margin: -8px -10px;
+  border-radius: var(--r-sm);
+}
+
+.tune > .show-all:hover {
+  background: var(--raised);
+  text-decoration: none;
+}
+
+.tune-dot {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 1px;
+}
+
+.tune-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 40;
+  display: grid;
+  gap: 16px;
+  width: 244px;
+  padding: 16px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  animation: tune-in var(--base) var(--ease);
+}
+
+@keyframes tune-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.tune-reset {
+  justify-self: start;
+  font-size: 11px;
+  color: var(--ink-3);
+  transition: color var(--fast) linear;
+}
+
+.tune-reset:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tune-menu {
+    animation: none;
+  }
+}
+
+.pole {
+  display: grid;
+  gap: 6px;
+}
+
+.pole-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* The chosen pole is the one that is on, so it is the one that brightens.
+   Weight and opacity carry this, not colour — it still reads in greyscale. */
+.pole-ends span[data-on="true"] {
+  color: var(--ink-2);
+}
+
+.pole input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 16px;
+  background: none;
+  cursor: pointer;
+}
+
+.pole input[type="range"]::-webkit-slider-runnable-track {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--line-2);
+}
+
+.pole input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--ink-3);
+  transition:
+    background var(--fast) linear,
+    transform var(--fast) var(--ease);
+}
+
+/* ACCENT MEANS LIVE: a centred slider is not doing anything, so it stays
+   grey. Off centre, it is actively shaping the shelf below. */
+.pole[data-active="true"] input[type="range"]::-webkit-slider-thumb {
+  background: var(--accent);
+}
+
+.pole input[type="range"]:hover::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+
+.pole input[type="range"]:focus-visible {
+  outline: none;
+}
+
+.pole input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px rgb(106 168 220 / 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pole input[type="range"]::-webkit-slider-thumb {
+    transition: none;
+  }
+  .pole input[type="range"]:hover::-webkit-slider-thumb {
+    transform: none;
+  }
+}
+
+/* ---- station table ---------------------------------------------------- */
+
+.tracks {
+  width: 100%;
+  border-collapse: collapse;
+  padding: 0 12px;
+}
+
+.tracks thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  padding: 6px 12px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.tracks tbody tr {
+  cursor: default;
+  transition: background var(--fast) linear;
+}
+
+.tracks tbody tr:hover,
+.tracks tbody tr[data-selected="true"] {
+  background: var(--raised);
+}
+
+.tracks td {
+  padding: 8px 12px;
+  vertical-align: middle;
+  color: var(--ink-3);
+}
+
+.tracks tbody tr:first-child td {
+  padding-top: 10px;
+}
+
+.col-index {
+  width: 48px;
+  text-align: right;
+  padding-right: 4px !important;
+}
+
+.index-num {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* Revealed by opacity, not display: a display:none control is out of the
+   tab order entirely, which made every local track mouse-only — the play
+   button and the alike bridge to Radio could not be reached by keyboard at
+   all. Overlaid on the number so the swap never shifts layout. */
+.col-index {
+  position: relative;
+}
+
+.index-play {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  color: var(--ink);
+}
+
+tr:hover .index-num,
+tr:focus-within .index-num,
+tr[data-playing="true"] .index-num {
+  opacity: 0;
+}
+
+tr:hover .index-play,
+.index-play:focus-visible,
+tr:focus-within .index-play {
+  opacity: 1;
+}
+
+tr[data-playing="true"] .index-play {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.track-cell {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.track-text {
+  min-width: 0;
+}
+
+.track-name {
+  color: var(--ink);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+tr[data-playing="true"] .track-name {
+  color: var(--accent);
+}
+
+/* The one place --signal appears in a list: a stream Pulse could not reach. */
+.dead {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 1px solid rgb(200 122 114 / 0.45);
+  border-radius: var(--r-sm);
+  color: var(--signal);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+}
+
+.track-sub {
+  font-size: 11px;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.col-why {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+/* Row actions appear on hover, as Spotify's do — a heart and a plus on every
+   row at rest would out-shout the station names. */
+.col-actions {
+  width: 62px;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.row-act {
+  display: inline-grid;
+  opacity: 0;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  color: var(--ink-3);
+  vertical-align: middle;
+  transition: color var(--fast) linear, transform var(--fast) var(--ease);
+}
+
+.row-act:hover {
+  color: var(--ink);
+  transform: scale(1.12);
+}
+
+tr:hover .row-act,
+tr:focus-within .row-act,
+.row-act:focus-visible,
+tr[data-selected="true"] .row-act,
+.row-act[data-on="true"] {
+  opacity: 1;
+}
+
+/* Saved is a state, so it keeps the accent and stays visible at rest. */
+.row-act.heart[data-on="true"] {
+  color: var(--accent);
+}
+
+.player-left .row-act {
+  display: inline-grid;
+  flex: none;
+}
+
+.col-quality {
+  width: 148px;
+  font-size: 12px;
+  /* The actions column narrowed this enough to wrap "128 kbps · MP3". */
+  white-space: nowrap;
+}
+
+.col-country {
+  width: 78px;
+  text-align: right;
+  font-size: 12px;
+}
+
+.art {
+  display: inline-grid;
+  place-items: center;
+  object-fit: cover;
+  flex: none;
+  background: var(--raised-2);
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+.art-fallback {
+  line-height: 1;
+}
+
+/* 2×2 cover for a collection of stations. */
+.cover {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  line-height: 0;
+  flex: none;
+}
+
+/* ---- now playing panel ------------------------------------------------ */
+
+.np-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 14px;
+}
+
+/* Spotify stacks cards in this rail rather than one flat list. */
+.np-card {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: var(--r-lg);
+  background: var(--raised);
+}
+
+.np-card h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.lib-empty {
+  margin: 4px 10px;
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* A queued next is a different promise from a random one. */
+.t-btn[data-queued="true"] {
+  color: var(--accent);
+}
+
+.np-queue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.np-queue button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 4px;
+  border-radius: var(--r-sm);
+  color: var(--ink-2);
+  font-size: 12px;
+  text-align: left;
+  transition: background var(--fast) linear;
+}
+
+.np-queue button:hover {
+  background: var(--raised-2);
+}
+
+.np-queue span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.np-art {
+  line-height: 0;
+  margin-bottom: 16px;
+}
+
+.np-art .art,
+.np-art .tile {
+  width: 100% !important;
+  aspect-ratio: 1;
+  height: auto !important;
+}
+
+/* An <img> cover is the file's own artwork at whatever aspect it was
+   embedded; crop rather than letterbox so the column edge stays straight. */
+.np-art img.art {
+  display: block;
+  object-fit: cover;
+  border-radius: var(--r-lg);
+}
+
+.np-station {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+.np-track {
+  margin-top: 4px;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* A path, not decoration: the underline appears on hover and focus so a
+   column of text does not read as a wall of links, but the affordance is
+   there the moment a pointer or the keyboard arrives. Inherits its colour,
+   because the accent means live and this is a way onward, not a state. */
+.np-artist {
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 2px;
+  transition: text-decoration-color var(--fast) linear;
+}
+
+.np-artist:hover,
+.np-artist:focus-visible {
+  text-decoration-color: currentColor;
+}
+
+.np-facts {
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+
+/* A path is the one fact here that can be longer than the column. */
+.np-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 160px;
+}
+
+/* The onward path out of a local file: the same "no dead ends" rule the
+   radio views follow, from the one surface that had none. */
+.np-alike {
+  margin-top: 10px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--ink-2);
+  font-size: 12px;
+  transition: background var(--fast) linear, color var(--fast) linear;
+}
+
+.np-alike:hover {
+  background: var(--raised-2);
+  color: var(--ink);
+}
+
+.np-facts > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.np-facts dt {
+  color: var(--ink-3);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.np-facts dd {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  text-align: right;
+}
+
+.np-idle {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* ---- player bar ------------------------------------------------------- */
+
+.player-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.player-meta {
+  min-width: 0;
+}
+
+.player-track {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-sub {
+  font-size: 11px;
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-centre {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+/* Balances the row: Spotify has five controls, and ours has four because
+   repeat has no meaning for a live stream. */
+.t-spacer {
+  width: 15px;
+}
+
+.t-btn {
+  color: var(--ink-3);
+  display: grid;
+  place-items: center;
+  transition: color var(--fast) linear;
+}
+
+.t-btn:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.t-btn:disabled {
+  color: rgb(232 236 240 / 0.18);
+  cursor: not-allowed;
+}
+
+.t-play {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #0d1117;
+  transition: transform var(--fast) var(--ease);
+}
+
+.t-play:hover {
+  transform: scale(1.06);
+}
+
+.live-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 520px;
+  color: var(--ink-3);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--ink-4);
+}
+
+.status-dot[data-status="playing"] {
+  background: var(--accent);
+}
+
+.status-dot[data-status="error"] {
+  background: var(--signal);
+}
+
+.live-label {
+  flex: none;
+  min-width: 62px;
+}
+
+/* Deliberately not a scrubber. A live stream has no duration and no seek, so
+   a draggable timeline here would be an outright lie. */
+.live-bar {
+  flex: 1;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line-2);
+}
+
+.live-time {
+  flex: none;
+  min-width: 34px;
+  text-align: right;
+}
+
+.player-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--ink-3);
+}
+
+/* No `outline: none` here. An outline only paints on focus anyway, so the
+   declaration bought nothing — and at specificity 0-1-1 it beat the global
+   `:focus-visible` rule (0-1-0) and left every range input in the app with no
+   focus ring at all. Verified by real keyboard focus, not by reading: the EQ
+   sliders matched :focus-visible with outline-style computing to `none`.
+   The poles keep their own treatment; `.pole …:focus-visible` is 0-2-1 and
+   still wins, swapping the ring for a thumb halo on purpose. */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 92px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--line-2);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  cursor: pointer;
+  transition: background var(--fast) linear;
+}
+
+input[type="range"]:hover::-webkit-slider-thumb {
+  background: var(--ink);
+}
+
+/* The device picker: quiet until needed. A native select, because a menu of
+   OS device names is exactly what a select is for. Width capped so "Speakers
+   (Realtek High Definition Audio)" cannot crush the volume slider. */
+.device-select {
+  max-width: 140px;
+  padding: 4px 6px;
+  background: transparent;
+  color: var(--ink-3);
+  border: none;
+  border-radius: var(--r-sm);
+  font: inherit;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: color var(--fast) linear, background var(--fast) linear;
+}
+
+.device-select:hover,
+.device-select:focus-visible {
+  color: var(--ink);
+  background: var(--raised);
+}
+
+.device-select option {
+  background: var(--raised);
+  color: var(--ink);
+}
+
+/* Buffer health beside LIVE — a reading, not a decoration. */
+.buffer-fill {
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+.volume-value {
+  width: 34px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+/* ---- states ----------------------------------------------------------- */
+
+.empty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 72px 24px;
+  text-align: center;
+}
+
+.empty-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.empty-body {
+  font-size: 12px;
+  color: var(--ink-3);
+  max-width: 46ch;
+}
+
+.error-bar {
+  margin: 12px 24px 0;
+  padding: 8px 12px;
+  border: 1px solid rgb(200 122 114 / 0.4);
+  border-radius: var(--r-md);
+  color: var(--signal);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 90ms !important;
+    transition-duration: 90ms !important;
+  }
+  .card-play {
+    transition: opacity 90ms linear;
+    transform: none;
+  }
+  /* Capping durations still leaves the movement, only quicker. Hover lift and
+     scale are motion from interaction, so they go entirely. */
+  .browse-card:hover,
+  .play-small:hover,
+  .play-big:hover:not(:disabled),
+  .row-act:hover {
+    transform: none;
+  }
+}
+
+/* ---- sortable columns -------------------------------------------------- */
+
+/* The header label *is* the control — no extra chrome for a table that
+   already has five headings. */
+.sort-btn {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  border-radius: var(--r-sm);
+  transition: color var(--fast) linear;
+}
+
+.sort-btn:hover {
+  color: var(--ink-2);
+}
+
+/* Weight and opacity carry the active column, so it still reads in
+   greyscale; the accent stays reserved for what is live. */
+.sort-btn[data-active="true"] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.col-country .sort-btn,
+.col-quality .sort-btn,
+.col-listeners .sort-btn {
+  float: right;
+}
+
+.col-listeners {
+  width: 96px;
+  text-align: right;
+  font-size: 12px;
+}
+
+/* ---- zero dead ends: onward-path chips --------------------------------- */
+
+.chip-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 24px 16px;
+  position: relative;
+  z-index: 1;
+}
+
+/* Inside the empty state the row is the way out, so it centres with it. */
+.empty .chip-row {
+  justify-content: center;
+  padding: 16px 0 0;
+}
+
+/* The now-playing panel is narrower; let the row breathe less. */
+.np-panel .chip-row {
+  padding: 0 0 12px;
+}
+
+.chip-row-label {
+  flex: none;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-right: 4px;
+}
+
+.chip-count {
+  margin-left: 6px;
+  color: var(--ink-3);
+  font-size: 11px;
+}
+
+/* ---- local file transport --------------------------------------------- */
+
+.seek-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* Same footprint as the live-row it replaces: the centre column centres
+     its children, so without a width the bar shrink-wraps to nothing. */
+  width: 100%;
+  max-width: 520px;
+}
+
+.seek-time {
+  color: var(--ink-3);
+  font-size: 11px;
+  min-width: 34px;
+}
+
+input[type="range"].seek-bar {
+  flex: 1;
+  width: auto;
+}
+
+/* The song that was dropped in, named on the artist view it opened. */
+.from-file {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.from-file-name {
+  color: var(--ink-2);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 420px;
+}
+
+/* ---- equalizer --------------------------------------------------------- */
+
+.eq {
+  position: relative;
+}
+
+/* ACCENT MEANS LIVE: the trigger lights only while the EQ shapes sound. */
+.eq .icon-btn[data-live="true"] {
+  color: var(--accent);
+}
+
+.eq-menu {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  right: 0;
+  z-index: 30;
+  padding: 14px 16px 12px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-lg);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  animation: tune-in var(--base) var(--ease);
+}
+
+.eq-bands {
+  display: flex;
+  gap: 6px;
+}
+
+.eq-band {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 30px;
+}
+
+.eq-db {
+  font-size: 10px;
+  color: var(--ink-3);
+}
+
+/* Vertical because the ten thumbs together draw the frequency response —
+   the one place slider orientation carries meaning. The selector repeats the
+   element+attribute because the global `input[type="range"]` (0-1-1) would
+   otherwise outrank a lone class (0-1-0) and flatten these to 92x3. */
+input[type="range"].eq-slider {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 4px;
+  height: 96px;
+}
+
+.eq-hz {
+  font-size: 10px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.eq-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+
+.eq-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eq-menu {
+    animation: none;
+  }
+}
+
+/* ---- songs by kin artists ---------------------------------------------- */
+
+.songs {
+  padding: 0 24px 16px;
+}
+
+.songs-title {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+  margin-bottom: 8px;
+}
+
+.songs ul {
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
+.songs li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.song-artist {
+  color: var(--ink-2);
+  flex: none;
+}
+
+.song-artist:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.song-track {
+  color: var(--ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.song-heard {
+  color: var(--ink-3);
+  font-size: 11px;
+  flex: none;
+  margin-left: auto;
+}
+
+/* ---- file drop --------------------------------------------------------- */
+
+.drop-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 0.55);
+}
+
+.drop-card {
+  padding: 36px 56px;
+  border: 2px dashed var(--line-2);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  text-align: center;
+}
+
+.drop-title {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.drop-body {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+/* ---- sections: Radio / Music / SoundCloud ------------------------------ */
+
+.section-switch {
+  display: grid;
+  gap: 2px;
+}
+
+.nav-rule {
+  height: 1px;
+  background: var(--line);
+  margin: 8px 4px;
+}
+
+.section-scroll {
+  flex: 1;
+  overflow-y: auto;
+}
+
+/* ---- moving between places ------------------------------------------ */
+
+/* Motion here explains a change of place, and nothing else. 180ms with a 4px
+   rise: long enough to be seen as movement, short enough that a listener
+   flicking Home → Radio → Music three times never waits on it. The rise is
+   4px rather than 20px because the page is not arriving from off-screen —
+   it is settling into a frame that never moved.
+
+   Keyed on the section in React, so the element genuinely remounts and the
+   animation re-runs. A CSS transition cannot do this: there is no state to
+   transition BETWEEN when the old subtree is unmounted. */
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.view-enter {
+  animation: view-in var(--base) var(--ease) both;
+}
+
+/* Shelves arrive in sequence rather than as one block — 30ms apart, capped
+   at six steps so a long page never animates for longer than 180ms total.
+   Past six the eye reads it as a list appearing, not as a queue. */
+.view-enter .shelf {
+  animation: view-in var(--base) var(--ease) both;
+}
+
+/* Written out rather than computed from a JS variable: six rules is less
+   machinery than threading an index through every shelf in the tree, and
+   the cap is the point — past the sixth the eye reads a list appearing
+   rather than a queue, so everything after it shares the last delay. */
+.view-enter .shelf:nth-of-type(2) { animation-delay: 30ms; }
+.view-enter .shelf:nth-of-type(3) { animation-delay: 60ms; }
+.view-enter .shelf:nth-of-type(4) { animation-delay: 90ms; }
+.view-enter .shelf:nth-of-type(5) { animation-delay: 120ms; }
+.view-enter .shelf:nth-of-type(n + 6) { animation-delay: 150ms; }
+
+/* The wash is the page's colour; it fades without the rise, because a
+   background that slides reads as a bug rather than as motion. */
+.view-enter .wash {
+  animation: wash-in var(--base) var(--ease) both;
+}
+
+@keyframes wash-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Reduced motion keeps the change legible and drops the movement: a 90ms
+   opacity fade, no transform, no stagger. Not `animation: none` — losing the
+   fade entirely makes a section swap feel like a glitch rather than a
+   navigation, which is the opposite of what the preference asks for. */
+@media (prefers-reduced-motion: reduce) {
+  .view-enter,
+  .view-enter .shelf,
+  .view-enter .wash {
+    animation: view-fade 90ms linear both;
+    animation-delay: 0ms;
+  }
+}
+
+@keyframes view-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.section-body {
+  padding: 16px 0 32px;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 24px 16px;
+}
+
+.section-title {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.section-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.section-search {
+  width: 240px;
+  padding: 7px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+
+.section-search::placeholder {
+  color: var(--ink-3);
+}
+
+/* A configured folder, removable; the input to add another sits inline. */
+.root-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.root-remove {
+  color: var(--ink-3);
+  font-size: 13px;
+  line-height: 1;
+  padding: 0 2px;
+}
+
+.root-remove:hover {
+  color: var(--signal);
+}
+
+.root-input {
+  min-width: 180px;
+  padding: 5px 12px;
+  border: 1px dashed var(--line-2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+
+.root-input::placeholder {
+  color: var(--ink-3);
+}
+
+.scan-report,
+.section-error {
+  padding: 0 24px 12px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.section-error {
+  color: var(--signal);
+}
+
+.section-tabs {
+  padding: 0 24px 12px;
+}
+
+/* Track length column, right-aligned like every changing value. */
+.col-len {
+  width: 72px;
+  text-align: right;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+
+/* SoundCloud playlist wall: real covers where they exist, tiles where not —
+   the downloader writes cover.jpg per playlist, so most are real. */
+.folder-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 16px;
+  padding: 4px 24px 24px;
+}
+
+.folder-card {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 10px;
+  border-radius: var(--r-md);
+  text-align: left;
+  transition: background var(--fast) linear;
+}
+
+.folder-card:hover {
+  background: var(--raised);
+}
+
+.folder-cover {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--r-md);
+}
+
+.folder-name {
+  font-size: 12px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.folder-count {
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
+/* The downloader speaking for itself. */
+.sc-activity {
+  padding: 0 24px 24px;
+  display: grid;
+  gap: 12px;
+}
+
+.sc-download {
+  display: flex;
+  gap: 8px;
+}
+
+.sc-download input {
+  flex: 1;
+  padding: 7px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+}
+
+.sc-status {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--field);
+  color: var(--ink-2);
+  font-family: "JetBrains Mono Variable", ui-monospace, monospace;
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+/* The non-radio sidebar: says what the panel is, quietly. */
+.lib-quiet-body {
+  padding: 0 16px;
+  font-size: 12px;
+  color: var(--ink-3);
+  line-height: 1.6;
+}
+
+/* ---- the Music home: shelves first, tables one tab away ---------------- */
+
+.home-shelf {
+  padding-bottom: 8px;
+}
+
+.home-shelf .songs-title {
+  padding: 0 24px;
+}
+
+.home-shelf .chip-row {
+  padding-top: 4px;
+}
+
+.songs-list {
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  padding: 4px 24px 8px;
+}
+
+.songs-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.discover-body {
+  display: grid;
+  gap: 8px;
+}
+
+.discover-basis {
+  padding: 0 24px;
+  font-size: 12px;
+  color: var(--ink-3);
+  max-width: 640px;
+}
+
+.discover-again {
+  justify-self: start;
+  margin: 4px 24px 16px;
+}
+
+/* ---- song cards: tracks shown the way the playlist covers are ---------- */
+
+.track-card {
+  position: relative;
+  border-radius: var(--r-md);
+  transition: background var(--fast) linear;
+}
+
+.track-card:hover {
+  background: var(--raised);
+}
+
+.track-card-main {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 10px;
+  text-align: left;
+  width: 100%;
+}
+
+.track-card-art {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  display: block;
+}
+
+.track-card-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.track-card-art .tile {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* The hover play, Spotify-style: bottom-right over the art, accent because
+   pressing it makes sound. Revealed by opacity so it stays focusable. */
+.track-card-play {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #0d1117;
+  padding-left: 2px;
+  opacity: 0;
+  transition: opacity var(--fast) linear;
+}
+
+.track-card:hover .track-card-play,
+.track-card:focus-within .track-card-play,
+.track-card[data-playing="true"] .track-card-play {
+  opacity: 1;
+}
+
+.track-card[data-playing="true"] .folder-name {
+  color: var(--accent);
+}
+
+.track-card-alike {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  background: rgb(0 0 0 / 0.55);
+  color: var(--ink);
+}
+
+.track-card:hover .track-card-alike,
+.track-card:focus-within .track-card-alike {
+  opacity: 1;
+}
+
+/* A navigation acknowledging itself: the first cold read after idle can
+   cost seconds, and a click that shows nothing for that long reads as
+   broken — which is exactly how it was reported. */
+.busy-line {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 10;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: busy-sweep 0.9s linear infinite;
+}
+
+@keyframes busy-sweep {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .busy-line {
+    animation: none;
+    background: var(--accent);
+    opacity: 0.4;
+  }
+}
+
+.np-claims {
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+
+.playlist-open-title {
+  padding: 0 24px 8px;
+  font-size: 16px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+
+/* The radio home's library shelf: one row, no wrap — a shelf, not a wall. */
+/* One row of playlists, as many as actually fit. A hard `repeat(6, …)` needed
+   ~800px of track and clipped cards on any narrower panel while leaving them
+   in the tab order — reachable by keyboard, invisible on screen, which is the
+   worst of both. The count is measured in JS by the same `useFitCount` the
+   station shelves use, so nothing is ever rendered that cannot be seen; CSS
+   only has to lay out the number it is given. */
+.home-folder-grid {
+  grid-template-columns: repeat(var(--fit, 6), minmax(0, 1fr));
+}

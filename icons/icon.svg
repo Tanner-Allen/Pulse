@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- Pulse app mark. Flat white on transparency, no tile.
+       32-unit grid: every straight edge on a whole unit so the small
+       raster frames have crisp edges. This file is the master. -->
+  <path d="M2 16 H10 L13 7 L17 25 L21 16 H30" fill="none" stroke="#ffffff"
+        stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

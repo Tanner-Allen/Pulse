@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <!-- Pulse mark. A signal crossing a band: flat, one tall spike, one small
+       rebound, flat. Drawn on a 32-unit grid with a 3-unit stroke and every
+       vertex on a whole or half unit, so the raster snaps to pixels at 16, 32,
+       48, 128 and 256. Flat white on transparency, no tile. -->
+  <path d="M2 16 H8 L11.5 6 L16 26 L19.5 13 L22 19 H30"
+        fill="none" stroke="#ffffff" stroke-width="3"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
