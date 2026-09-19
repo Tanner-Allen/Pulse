@@ -1,7 +1,7 @@
 # Pulse
 
 Genre-smart music discovery over internet radio, built on 418,009 plays it
-heard stations actually broadcast — 322,982 distinct artist/track pairs, none
+heard stations actually broadcast — 287,185 distinct artist/track pairs, none
 of them from a tag. Radio Garden answers *where is this station*; Pulse answers
 *find me Japanese jazz fusion* — from what stations play, not from the tags
 they claim.
@@ -33,17 +33,22 @@ starts with an empty library and fills it by sweeping; the taxonomy seed in
 
 | | |
 | --- | --- |
-| Song plays observed on air | **418,009** (322,982 distinct artist/track) |
-| Resolved to a MusicBrainz artist | 169,760 |
+| Song plays observed on air | **418,009** (287,185 distinct artist/track) |
+| Resolved to a MusicBrainz artist | 174,030 |
 | Stations that have announced something | 27,994 |
-| Genre links no station ever claimed | **31,140** |
-| Genre links where listening corroborates the station's own tag | 6,181 |
+| Genre links no station ever claimed | **30,659** |
+| Genre links where listening corroborates the station's own tag | 6,325 |
 | Stations carrying two or more identified plays | 18,052 |
 | Stations health-verified playable | 40,588 of 51,149 canonical |
 
-The first two rows are the whole thesis: directory tags are marketing, and
-what a station actually plays is evidence. The 31,140 heard-only links are
-stations findable only because Pulse listened.
+Counted to 2026-09-18 from one running library, every row from the same
+cut-off. The heard-only figure is not a total that only grows: the genre index
+is rebuilt from the plays on every run, so a re-parse can take a link away as
+well as add one.
+
+The first two rows are the whole thesis: directory tags are marketing, and what
+a station actually plays is evidence. The 30,659 heard-only links are stations
+findable only because Pulse listened.
 
 Two limits, both measured rather than assumed:
 
