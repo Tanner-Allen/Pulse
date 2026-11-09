@@ -292,4 +292,4 @@ Pulse itself declares no licence, which means the default: all rights
 reserved. The code is here to be read. Ask before using it.
 
 Built by Tanner — desktop apps, automations and internal tools, fixed price.
-94666951+Xer0z-gh@users.noreply.github.com. "Pulse" is a working title.
+"Pulse" is a working title.
