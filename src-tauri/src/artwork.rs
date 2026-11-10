@@ -65,7 +65,7 @@ fn fetch(url: &str) -> Option<String> {
         return None;
     }
     let client = reqwest::blocking::Client::builder()
-        .user_agent("Pulse/0.1 (personal music-discovery project; 94666951+Xer0z-gh@users.noreply.github.com)")
+        .user_agent("Pulse/0.1 ( https://github.com/Xer0z-gh/Pulse )")
         .timeout(TIMEOUT)
         .build()
         .ok()?;
