@@ -71,7 +71,7 @@ pub struct RbStation {
 /// application and a way to contact its author; anonymous clients get blocked.
 pub fn http_client() -> Result<reqwest::blocking::Client> {
     Ok(reqwest::blocking::Client::builder()
-        .user_agent("Pulse/0.1 ( https://github.com/Xer0z-gh/Pulse )")
+        .user_agent("Pulse/0.1 ( https://github.com/Tanner-Allen/Pulse )")
         .timeout(std::time::Duration::from_secs(300))
         .build()?)
 }

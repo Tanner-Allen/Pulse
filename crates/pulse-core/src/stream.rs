@@ -44,7 +44,7 @@ pub struct NowPlaying {
 /// only acceptable when something else can abandon the thread.
 pub fn stream_client(budget: Option<Duration>) -> Result<Client> {
     Ok(Client::builder()
-        .user_agent("Pulse/0.1 ( https://github.com/Xer0z-gh/Pulse )")
+        .user_agent("Pulse/0.1 ( https://github.com/Tanner-Allen/Pulse )")
         .connect_timeout(Duration::from_secs(15))
         .timeout(budget)
         .build()?)
