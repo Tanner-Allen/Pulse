@@ -288,8 +288,7 @@ Station directory from Radio Browser; artist and genre data from MusicBrainz,
 one request per second as their terms require; genre hierarchy from Wikidata.
 Every outbound request carries a contact-bearing User-Agent.
 
-Pulse itself declares no licence, which means the default: all rights
-reserved. The code is here to be read. Ask before using it.
+Pulse itself is MIT licensed. See [LICENSE](LICENSE).
 
 Built by Tanner — desktop apps, automations and internal tools, fixed price.
 "Pulse" is a working title.

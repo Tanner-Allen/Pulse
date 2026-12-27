@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "description": "Genre-smart music discovery over internet radio",
+  "license": "MIT",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
