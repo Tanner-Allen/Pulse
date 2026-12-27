@@ -1,4 +1,5 @@
 [package]
+license.workspace = true
 name = "pulse-app"
 version = "0.1.0"
 description = "Genre-smart music discovery over internet radio"
